@@ -465,6 +465,7 @@ export function runPipeline(opts: PipelineOptions): PipelineResult {
       checks: r.bundle.checks,
       verdict: r.comparison?.verdict ?? "clean",
       archiveLabel: r.comparison ? diffLabel(r.comparison) : "Approved reference",
+      archiveName: r.record.archiveName ?? null,
       findings: r.comparison?.findings ?? [],
       vulns: {
         total: r.vulns.length,

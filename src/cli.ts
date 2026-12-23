@@ -5,6 +5,7 @@ import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
 import { readImageArchive } from "./archive.js";
 import { compareRecords, evaluateEnvironments, type Comparison } from "./analyze.js";
+import { runRepro, formatRepro, reproExitCode } from "./repro.js";
 import { makeRecord, shortId, type ReleaseRecord } from "./model.js";
 import { RecordStore, appendDeployment, loadDeployments } from "./store.js";
 import { buildReport } from "./reportbuild.js";
@@ -57,6 +58,7 @@ function usage(): never {
   rbx status --records DIR --ledger FILE [--service NAME] [--out report.html] [--json]
   rbx dashboard --records DIR --checks DIR --vulns DIR --secrets DIR --ledger FILE --out dashboard.html
   rbx pipeline --out DIR [--tools DIR] [--policies DIR] [--threshold none|critical|high] [--secret-block] [--json]
+  rbx repro <finding-id> --archive IMAGE.tar [--from CHECKS] [--tools DIR]
   rbx demo --out DIR
 
 Archives may be docker-save tars or OCI layout tars. Nothing is executed, pulled or deployed.
@@ -257,6 +259,42 @@ function cmdChecks(argv: string[]): void {
   }
   const blocked = finalBundle.checks.some((c) => c.status === "fail") || policy.denies.length > 0;
   if (blocked) process.exitCode = 2;
+}
+
+
+function cmdRepro(argv: string[]): void {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      archive: { type: "string" },
+      from: { type: "string", default: "reports/demo/checks" },
+      tools: { type: "string" },
+      "yara-rules": { type: "string" },
+      "capa-rules": { type: "string" },
+      json: { type: "boolean", default: false },
+    },
+  });
+  const findingId = positionals[0];
+  if (!findingId || !values.archive) {
+    console.log("usage: rbx repro <finding-id> --archive <image.tar> [--from <checks dir|bundle>] [--tools DIR]");
+    console.log("");
+    console.log("  <finding-id> is the id printed next to a finding: check:rule:file:offset");
+    console.log("  exit codes: 0 reproduced, 3 reproduced with drift, 4 not reproduced, 5 cannot run here");
+    process.exitCode = 1;
+    return;
+  }
+  const result = runRepro({
+    findingId,
+    from: values.from!,
+    archivePath: values.archive!,
+    toolsDirs: values.tools ? [values.tools] : [],
+    yaraRulesDir: values["yara-rules"],
+    capaRulesDir: values["capa-rules"],
+  });
+  if (values.json) console.log(JSON.stringify(result, null, 2));
+  else for (const line of formatRepro(result)) console.log(line);
+  process.exitCode = reproExitCode(result.outcome);
 }
 
 function cmdDiff(argv: string[]): void {
@@ -524,5 +562,6 @@ switch (command) {
   case "dashboard": cmdDashboard(rest); break;
   case "pipeline": cmdPipeline(rest); break;
   case "demo": cmdDemo(rest); break;
+  case "repro": cmdRepro(rest); break;
   default: usage();
 }

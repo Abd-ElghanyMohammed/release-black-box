@@ -22,6 +22,8 @@ export interface DashboardRelease {
   checks: CheckResult[];
   verdict: string;
   archiveLabel: string;
+  /** File name of the archive this record was built from, when the record kept it. */
+  archiveName: string | null;
   findings: Finding[];
   vulns: {
     total: number;
@@ -133,7 +135,7 @@ function releaseCard(r: DashboardRelease): string {
         const ids = [...(it.attack ?? []), ...(it.mbc ?? [])];
         return (
           (i === 0 ? head : "<tr><td></td>") +
-          `<td>${esc(it.rule)}</td><td><code>${esc(it.file)}</code>${it.offset !== null ? ` <span class="tiny muted">@${it.offset}</span>` : ""}${it.address ? ` <span class="tiny muted">${esc(it.address)}</span>` : ""}</td>` +
+          `<td>${esc(it.rule)}</td><td><code>${esc(it.file)}</code>${it.offset !== null ? ` <span class="tiny muted">@${it.offset}</span>` : ""}${it.address ? ` <span class="tiny muted">${esc(it.address)}</span>` : ""}<div class="tiny muted">reproduce: <code>rbx repro '${esc(`${c.id}:${it.rule}:${it.file}:${it.offset ?? "-"}`)}' --archive ${esc(r.archiveName ?? "<image.tar>")} --from &lt;checks dir&gt;</code></div></td>` +
           `<td>${chip(it.severity === "critical" ? "blocking" : it.severity === "high" ? "blocking" : "info", it.severity)}${ids.length ? `<div class="tiny muted">ATT&amp;CK / MBC: ${esc(ids.join(", "))}</div>` : ""}</td></tr>`
         );
       });
@@ -472,6 +474,7 @@ export function dashboardReleasesFrom(opts: {
       checks: bundle?.checks ?? [],
       verdict,
       archiveLabel: raw ? diffLabel(raw) : isBaseline ? "Approved reference" : "No baseline comparison",
+      archiveName: record.archiveName ?? null,
       findings,
       vulns: {
         total: vdata?.matches.length ?? 0,
