@@ -52,6 +52,11 @@ export interface DashboardInput {
   provenanceControls?: { name: string; expected: string; observed: string; status: string }[];
   pairDiff?: PairDiff;
   pairTitle?: string;
+  /**
+   * Package-integrity checks run against a project directory rather than an image. They are
+   * rendered as their own section because they describe the source, not the artifact.
+   */
+  npmChecks?: { project: string; label: string; check: CheckResult }[];
 }
 
 function esc(value: unknown): string {
@@ -103,6 +108,20 @@ function sevRow(counts: Record<string, number>): string {
     .join(" ");
 }
 
+/** The body of a package-integrity block, shared by the per-release and project sections. */
+function npmTable(check: CheckResult): string {
+  const items = (check.facts.items as { rule: string; file: string; severity: string; offset: number | null; address: string | null; tool: string; detail?: string }[] | undefined) ?? [];
+  const mode = String(check.facts.registryMode ?? "");
+  return `<p class="tiny muted" style="margin:0 0 8px">${esc(check.summary)}${check.coverage ? ` Coverage ${check.coverage.analysed}/${check.coverage.attempted} verified, ${check.coverage.failed.length} blocked, ${check.coverage.skipped.length} not installed.` : ""}${mode ? ` Registry mode: ${esc(mode)}.` : ""}</p>
+    ${items.length
+      ? `<table class="grid compact"><thead><tr><th>Rule</th><th>Package</th><th>Severity</th><th>What it means</th></tr></thead><tbody>${items
+          .slice(0, 10)
+          .map((it) => `<tr><td><code>${esc(it.rule)}</code></td><td><code>${esc(it.file)}</code></td><td>${chip(it.severity === "critical" || it.severity === "high" ? "blocking" : "advisory", it.severity)}</td><td class="tiny">${esc(String(it.detail ?? "").slice(0, 240))}</td></tr>`)
+          .join("")}</tbody></table>`
+      : `<p class="tiny muted">No package-integrity finding: every package in the lockfile was verified against its pinned integrity and source.</p>`}
+    <p class="tiny muted">A package that could not be verified is counted as blocked, not as a pass. With registry mode off nothing was fetched; with it on, the registry comparison is the only network step in this tool.</p>`;
+}
+
 function releaseCard(r: DashboardRelease): string {
   const gateChip = chip(r.gate.decision === "allow" ? "clean" : r.gate.decision === "review" ? "advisory" : "blocking", GATE_LABEL[r.gate.decision] ?? r.gate.decision);
   const vulnRows = r.vulns.top
@@ -146,6 +165,11 @@ function releaseCard(r: DashboardRelease): string {
     <table class="grid compact"><thead><tr><th>Check</th><th>Finding</th><th>Target</th><th>Severity</th></tr></thead><tbody>${reRows}</tbody></table>
     <p class="tiny muted">A capability or a YARA match is behaviour the code can perform or an indicator that it matched, not proof of intent. A blocked check has no result at all, and is never read as clean.</p>`
     : "";
+
+  // Package integrity is the one check that can leave the machine, so the mode is stated in the
+  // heading rather than buried in a note: a reader must be able to tell a network run from an offline one.
+  const npmCheck = r.checks.find((c) => c.id === "npm-integrity");
+  const npmBlock = npmCheck ? `<h4>Package integrity against the lockfile <span class="muted">&middot; ${esc(String(npmCheck.facts.registryMode ?? ""))}</span></h4>${npmTable(npmCheck)}` : "";
 
   return `<section class="card">
     <div class="cardhead">
@@ -204,6 +228,7 @@ function releaseCard(r: DashboardRelease): string {
       </div>
     </div>
 
+    ${npmBlock}
     ${reBlock}
     <h4>Release rules (Conftest)</h4>
     ${r.policy.denies.length || r.policy.warns.length
@@ -378,6 +403,25 @@ table.grid td[data-label]::before{content:attr(data-label);display:block;font-si
     <p class="tiny muted" style="margin:0 0 8px">${input.pairDiff.changedCount} field(s) differ. Archive diff verdict: ${esc(input.pairDiff.archiveLabel)}. These are facts about the two artifacts, not a judgement that either is safe.</p>
     ${diffTable(input.pairDiff)}
   </section>` : ""}
+
+  ${input.npmChecks?.length
+    ? `<h2>Package integrity: where each dependency came from</h2>
+  ${input.npmChecks
+    .map(
+      (n) => `<section class="card">
+    <div class="cardhead">
+      <div>
+        <h3>${esc(n.label)}</h3>
+        <div class="ids"><code>${esc(n.project)}</code> &middot; ${esc(n.check.name)}</div>
+      </div>
+      <div class="right">${checkCell(n.check)}</div>
+    </div>
+    ${npmTable(n.check)}
+  </section>`,
+    )
+    .join("\n")}
+  <p class="tiny muted">Each project above is checked on its own: a lockfile entry with no integrity value, a dependency that resolves anywhere other than the public registry, a package installed but never pinned, an install script, or a name one or two edits from a popular package. A project marked deliberately broken was built that way to show what the findings look like; it is not evidence that ordinary projects fail.</p>`
+    : ""}
 
   <h2>Releases</h2>
   ${input.releases.map(releaseCard).join("\n")}

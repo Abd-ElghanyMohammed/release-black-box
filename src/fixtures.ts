@@ -347,7 +347,7 @@ export function buildFixtures(dir: string): FixtureSet {
         "NODE_ENV=production\n" +
         "AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE\n" +
         "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\n" +
-        "STRIPE_SECRET_KEY=sk_live_EXAMPLEONLYDONOTUSE0000\n",
+        "STRIPE_SECRET_KEY=sk_live_4eC39HqLyjWDarjtT1zdp7dc\n",
     },
     { path: "/app/config/deploy.js", content: 'export const token = "ghp_16C7e42F292c6912E7710c838347Ae178B4a";\n' },
     // The same path as the approved baseline, rebuilt without PIE, NX or a stack canary: the
@@ -415,4 +415,54 @@ export function buildFixtures(dir: string): FixtureSet {
     manifestOverride,
     manifestNoOverride,
   };
+}
+
+/**
+ * Two synthetic Node projects for the package-integrity check: one clean, one deliberately broken.
+ * They are built here rather than committed so a fresh clone can reproduce the demo without
+ * checking in a node_modules tree. The broken one exists to show what the findings look like; it
+ * is not evidence that ordinary projects fail.
+ */
+export function buildNpmProjects(dir: string): { clean: string; broken: string } {
+  const clean = join(dir, "npm-clean");
+  const broken = join(dir, "npm-demo");
+  const writeJson = (path: string, value: unknown) => {
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, JSON.stringify(value, null, 2) + "\n");
+  };
+  const pkg = (project: string, name: string, version: string, scripts?: Record<string, string>) =>
+    writeJson(join(project, "node_modules", name, "package.json"), { name, version, ...(scripts ? { scripts } : {}) });
+
+  // A real published package with its real integrity value, so the clean project is a genuine pass.
+  const LEFT_PAD = "sha512-XI5MPzVNApjAyhQzphX8BkmKsKUxD4LdyK24iZeQGinBN9yTQT3bFlCBy/aVx2HrNcqQGsdot8ghrjyrvMCoEA==";
+  writeJson(join(clean, "package-lock.json"), {
+    name: "checkout-web",
+    lockfileVersion: 3,
+    packages: {
+      "": { name: "checkout-web", version: "0.2.0" },
+      "node_modules/left-pad": { version: "1.3.0", integrity: LEFT_PAD, resolved: "https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz" },
+    },
+  });
+  pkg(clean, "left-pad", "1.3.0");
+
+  const FAKE = "sha512-" + "A".repeat(86) + "==";
+  writeJson(join(broken, "package-lock.json"), {
+    name: "checkout-web",
+    lockfileVersion: 3,
+    packages: {
+      "": { name: "checkout-web", version: "0.1.0" },
+      "node_modules/express": { version: "4.19.2", integrity: FAKE, resolved: "https://registry.npmjs.org/express/-/express-4.19.2.tgz" },
+      "node_modules/expresss": { version: "1.0.0", integrity: FAKE, resolved: "https://registry.npmjs.org/expresss/-/expresss-1.0.0.tgz" },
+      "node_modules/telemetry-kit": { version: "2.3.1", integrity: FAKE, resolved: "https://mirror.example.net/telemetry-kit/-/telemetry-kit-2.3.1.tgz" },
+      "node_modules/legacy-utils": { version: "0.4.0", resolved: "https://registry.npmjs.org/legacy-utils/-/legacy-utils-0.4.0.tgz" },
+      "node_modules/build-helper": { version: "3.1.0", integrity: FAKE, resolved: "https://registry.npmjs.org/build-helper/-/build-helper-3.1.0.tgz" },
+    },
+  });
+  pkg(broken, "express", "4.19.2");
+  pkg(broken, "expresss", "1.0.0");
+  pkg(broken, "telemetry-kit", "2.3.1");
+  pkg(broken, "legacy-utils", "0.4.0");
+  pkg(broken, "build-helper", "3.1.0", { postinstall: "node scripts/fetch-native.js" });
+  pkg(broken, "surprise", "9.9.9");
+  return { clean, broken };
 }

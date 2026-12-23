@@ -6,10 +6,11 @@ import { parseArgs } from "node:util";
 import { readImageArchive } from "./archive.js";
 import { compareRecords, evaluateEnvironments, type Comparison } from "./analyze.js";
 import { runRepro, formatRepro, reproExitCode } from "./repro.js";
+import { runNpmIntegrity } from "./checks/npmintegrity.js";
 import { makeRecord, shortId, type ReleaseRecord } from "./model.js";
 import { RecordStore, appendDeployment, loadDeployments } from "./store.js";
 import { buildReport } from "./reportbuild.js";
-import { buildFixtures } from "./fixtures.js";
+import { buildFixtures, buildNpmProjects } from "./fixtures.js";
 import { CheckStore, diffVulnerabilities, extraFindings, mergeFindings, vulnStore } from "./checks/store.js";
 import type { CheckBundle, CheckResult } from "./checks/model.js";
 import { runSyft } from "./checks/syft.js";
@@ -59,6 +60,7 @@ function usage(): never {
   rbx dashboard --records DIR --checks DIR --vulns DIR --secrets DIR --ledger FILE --out dashboard.html
   rbx pipeline --out DIR [--tools DIR] [--policies DIR] [--threshold none|critical|high] [--secret-block] [--json]
   rbx repro <finding-id> --archive IMAGE.tar [--from CHECKS] [--tools DIR]
+  rbx npm-check <project-dir> [--registry] [--out FILE] [--popular FILE]
   rbx demo --out DIR
 
 Archives may be docker-save tars or OCI layout tars. Nothing is executed, pulled or deployed.
@@ -261,6 +263,49 @@ function cmdChecks(argv: string[]): void {
   if (blocked) process.exitCode = 2;
 }
 
+
+function cmdNpmCheck(argv: string[]): void {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      registry: { type: "boolean", default: false },
+      out: { type: "string" },
+      popular: { type: "string" },
+      json: { type: "boolean", default: false },
+    },
+  });
+  const dir = positionals[0];
+  if (!dir) {
+    console.log("usage: rbx npm-check <project-dir> [--registry] [--out FILE] [--popular FILE]");
+    process.exit(2);
+  }
+  const outDir = values.out ?? join(dir, ".rbx");
+  runNpmIntegrity({
+    projectDir: dir,
+    registry: Boolean(values.registry),
+    outDir,
+    popularListPath: values.popular,
+  })
+    .then(({ check, findings }) => {
+      if (values.json) {
+        console.log(JSON.stringify(check, null, 2));
+        return;
+      }
+      console.log(`${check.status.toUpperCase()}  ${check.name}`);
+      console.log(`  ${check.summary}`);
+      for (const n of check.notes) console.log(`  note: ${n}`);
+      if (check.coverage) {
+        console.log(`  coverage ${check.coverage.analysed}/${check.coverage.attempted} verified, ${check.coverage.failed.length} blocked, ${check.coverage.skipped.length} not installed`);
+      }
+      for (const f of findings) console.log(`  [${f.severity}] ${f.ruleId}  ${f.file}\n      ${f.detail}`);
+      console.log(`  evidence ${join(outDir, "npm-integrity.json")}`);
+    })
+    .catch((err: unknown) => {
+      console.error(`npm-check failed: ${err instanceof Error ? err.message : String(err)}`);
+      process.exit(1);
+    });
+}
 
 function cmdRepro(argv: string[]): void {
   const { values, positionals } = parseArgs({
@@ -476,6 +521,7 @@ function cmdPipeline(argv: string[]): void {
       "yara-rules": { type: "string" },
       "capa-rules": { type: "string" },
       "capa-max-binaries": { type: "string" },
+      "npm-project": { type: "string", multiple: true },
       "unblob-max-files": { type: "string" },
       json: { type: "boolean", default: false },
     },
@@ -491,6 +537,10 @@ function cmdPipeline(argv: string[]): void {
     capaRulesDir: values["capa-rules"],
     capaMaxBinaries: values["capa-max-binaries"] ? Number(values["capa-max-binaries"]) : undefined,
     unblobMaxFiles: values["unblob-max-files"] ? Number(values["unblob-max-files"]) : undefined,
+    npmProjects: (values["npm-project"] ?? []).map((spec) => {
+      const [project, label] = spec.split("=");
+      return { project: project!, label: label ?? project! };
+    }),
   });
   const summary = {
     images: result.images,
@@ -520,6 +570,7 @@ function cmdDemo(argv: string[]): void {
   const ledgerPath = join(out, "deployments.json");
   mkdirSync(out, { recursive: true });
   const fixtures = buildFixtures(fixtureDir);
+  const npmProjects = buildNpmProjects(fixtureDir);
   const store = new RecordStore(recordsDir);
 
   const a = loadArchive(fixtures.a, "checkout-api", "fixture-set-1", null, "2026-12-20T09:30:00Z").record;
@@ -563,5 +614,6 @@ switch (command) {
   case "pipeline": cmdPipeline(rest); break;
   case "demo": cmdDemo(rest); break;
   case "repro": cmdRepro(rest); break;
+  case "npm-check": cmdNpmCheck(rest); break;
   default: usage();
 }

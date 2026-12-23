@@ -24,6 +24,7 @@ import { readDeploymentManifest, type DeploymentIntent } from "./deployconfig.js
 import { renderDashboard, type DashboardRelease } from "./dashboard.js";
 import { buildReport } from "./reportbuild.js";
 import { pairDiff, renderDiffPage } from "./diff.js";
+import { runNpmIntegritySync } from "./checks/npmintegrity.js";
 import { toolVersion } from "./checks/run.js";
 
 export interface PipelineOptions {
@@ -41,6 +42,11 @@ export interface PipelineOptions {
   unblobPerFileMs?: number;
   unblobMaxFiles?: number;
   yaraRulesDir?: string;
+  /**
+   * Project directories to check for package integrity. These are source trees, not images, so
+   * they are reported in their own section of the dashboard rather than inside a release card.
+   */
+  npmProjects?: { project: string; label: string }[];
 }
 
 export interface ReleaseRun {
@@ -490,6 +496,16 @@ export function runPipeline(opts: PipelineOptions): PipelineResult {
     };
   });
 
+  const npmChecks: { project: string; label: string; check: CheckResult }[] = [];
+  for (const [i, entry] of (opts.npmProjects ?? []).entries()) {
+    const r = runNpmIntegritySync({
+      projectDir: entry.project,
+      outDir: join(out, "scans", `npm-${i}`),
+      popularListPath: join(process.cwd(), "data", "popular-npm-packages.txt"),
+    });
+    npmChecks.push({ project: entry.project, label: entry.label, check: r.check });
+  }
+
   const dashboardPath = join(out, "dashboard.html");
   writeFileSync(
     dashboardPath,
@@ -504,6 +520,7 @@ export function runPipeline(opts: PipelineOptions): PipelineResult {
       provenanceControls,
       pairDiff: pair,
       pairTitle: "Release B to Release C, field by field",
+      npmChecks,
     }),
   );
 
