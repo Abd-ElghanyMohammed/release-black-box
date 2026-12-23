@@ -198,6 +198,7 @@ rbx pipeline --out DIR [--tools DIR] [--policies DIR] [--threshold ...] [--secre
             [--re] [--yara-rules DIR]
 rbx demo --out DIR
 rbx diff <imageIdA> <imageIdB> --records DIR [--checks DIR] [--vulns DIR] [--secrets DIR] [--out compare.html]
+rbx repro '<finding-id>' --archive IMG.tar --from DIR [--tools DIR] [--capa-rules DIR] [--yara-rules DIR]
 ```
 
 Archives may be `docker save` tars or OCI image layout tars. `inspect` and `checks` exit 2
@@ -217,16 +218,38 @@ rbx pipeline --out out/demo --tools ./tools/bin --policies policies --re --yara-
 
 | Check | Tool | Status in this build |
 | --- | --- | --- |
+| `unblob-unpack` | unblob 26.6.4 | real run: 3 containers unpacked, each extraction recorded with its handler |
 | `blint-binaries` | blint 4.2.0 | real run: analysed 1 of 1 unit, reported its findings |
 | `yara-rules` | YARA-X 1.25.0 | real run: rule-file sha256 recorded, matches reported per file |
+| `capa-capabilities` | capa 10.0.0 | real run: 1 binary, rules sha256 `1fedb0f3ee97e3b1` (1,059 files), ATT&CK and MBC ids per finding |
 | `malcontent-capabilities` | malcontent | **blocked**: no Linux release binary upstream, adapter never run against the real tool |
 
-Each of the three obeys the same contract as every other check: status is one of
+Each of the five obeys the same contract as every other check: status is one of
 `pass`/`fail`/`skipped`/`blocked`/`error` **with a coverage count**, and every finding carries the
 rule id, file path, offset or address (null when the tool reports only a file), the tool and rules
 version, and the sha256 of the input. The same facts appear in the Rego input as
 `input.checks.binaries`, `input.checks.yara` and `input.checks.capabilities`, so a finding can be
 written as a rule instead of prose.
+
+### Reproducing a finding
+
+Every finding in the dashboard carries a one-line command under it. It re-runs that one check
+against that one archive and diffs the result against what the report recorded:
+
+```bash
+rbx repro 'capa-capabilities:get hostname:app/bin/checkout-agent:-' \
+  --archive reports/demo/fixtures/checkout-api-secrets.tar \
+  --from reports/demo/checks --capa-rules re-pack/rules/capa
+```
+
+The id is `<check>:<rule>:<file>:<offset|->`, exactly as printed in the report. Exit codes:
+`0` reproduced, `3` drift, `4` the check ran and the finding was not there, `5` it cannot be run
+here. Drift is reported field by field - tool version, rules version, advisory DB age, input
+sha256, severity, offset, archive image id - so a difference is named rather than averaged away.
+
+If the tool that produced the finding is not installed, the command says so ("cannot reproduce
+here: capa is not installed on this machine"), leaves the finding as reported, and exits 5. It
+never reports a pass it did not earn.
 
 The compare view gained three rows for the same reason: `Binary findings (blint)`, `YARA matches`
 and `Capability findings (malcontent)`, so a binary that changed between two releases shows up as
