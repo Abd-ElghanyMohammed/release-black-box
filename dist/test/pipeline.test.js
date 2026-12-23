@@ -9,7 +9,7 @@ const TOOLS = process.env.RBX_TOOLS ? [process.env.RBX_TOOLS] : [];
 const haveAll = ["syft", "grype", "conftest", "gitleaks"].every((t) => which(t, TOOLS) !== null);
 // The synthetic values planted in the secrets fixture. None of them may appear in any
 // stored result, in any directory the pipeline writes.
-const PLANTED = ["sk_live_4eC39HqLyjWDarjtT1zdp7dc", "ghp_16C7e42F292c6912E7710c838347Ae178B4a", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"];
+const PLANTED = ["sk_live_EXAMPLEONLYDONOTUSE0000", "ghp_16C7e42F292c6912E7710c838347Ae178B4a", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"];
 function walk(dir) {
     const out = [];
     for (const entry of readdirSync(dir, { withFileTypes: true })) {

@@ -285,7 +285,7 @@ export function buildFixtures(dir) {
             content: "NODE_ENV=production\n" +
                 "AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE\n" +
                 "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\n" +
-                "STRIPE_SECRET_KEY=sk_live_4eC39HqLyjWDarjtT1zdp7dc\n",
+                "STRIPE_SECRET_KEY=sk_live_EXAMPLEONLYDONOTUSE0000\n",
         },
         { path: "/app/config/deploy.js", content: 'export const token = "ghp_16C7e42F292c6912E7710c838347Ae178B4a";\n' },
         // The same path as the approved baseline, rebuilt without PIE, NX or a stack canary: the

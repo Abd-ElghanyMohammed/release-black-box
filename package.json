@@ -17,6 +17,7 @@
     "rbx": "dist/src/cli.js"
   },
   "devDependencies": {
-    "@types/node": "^22.20.8"
+    "@types/node": "^22.20.8",
+    "typescript": "^5.7.3"
   }
 }
