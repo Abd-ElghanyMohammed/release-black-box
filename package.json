@@ -1,6 +1,6 @@
 {
   "name": "release-black-box",
-  "version": "0.3.0",
+  "version": "0.4.3",
   "private": true,
   "description": "Offline release evidence: package inventory, identity, evidence-linked diffs, SBOM/advisory/credential/provenance checks, release rules, dashboard and a simulated CI flow.",
   "type": "module",
