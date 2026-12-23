@@ -1,13 +1,32 @@
 {
   "pack": "rbx-re-pack",
-  "version": "0.4.0",
-  "purpose": "Optional heavy runtime for Release Black Box: static binary hardening analysis (blint), organisation YARA rules (YARA-X) and capability indicators (malcontent). The base CLI is one Node binary and needs none of this; without the pack the three checks report blocked/skipped and the release rules treat them as unmet, never as passes.",
+  "version": "0.4.3",
+  "purpose": "Optional heavy runtime for Release Black Box: nested-archive extraction (unblob), binary hardening analysis (blint), organisation YARA rules (YARA-X), capability detection with ATT&CK/MBC ids (capa) and capability indicators (malcontent). The base CLI is one Node binary and needs none of this; without the pack those five checks report absent, blocked or skipped and the release rules treat them as unmet, never as passes.",
   "enabled_by": [
     "rbx checks ... --re",
     "rbx pipeline ... --re --yara-rules rules/yara",
     "environment variable RBX_RE=1"
   ],
   "checks": [
+    {
+      "id": "unblob-unpack",
+      "tool": "unblob",
+      "required": true,
+      "verified_here": {
+        "version": "26.6.4",
+        "install": "pip install --user unblob",
+        "binary_sha256": "e7cdc8faa3bb6693e95337a9a783914f2e77833ea1cdc78028321e51bca72461",
+        "note": "Pure-python extractors cover gzip/tar/zip/cpio/ELF; formats whose external tool is missing are reported as skipped with the dependency named.",
+        "result": "4 files examined, 3 containers (elf64, gzip, tar), 1 unidentified file at 7.95 bits/byte"
+      },
+      "runtime": "python3",
+      "behaviour": "recursively unpacks containers found in the image's files into a staging directory; nothing extracted is executed",
+      "caps": {
+        "files_per_image": 200,
+        "min_file_bytes": 256,
+        "per_file_timeout_s": 60
+      }
+    },
     {
       "id": "blint-binaries",
       "tool": "blint",
@@ -16,7 +35,8 @@
         "version": "4.2.0",
         "install": "pip install --user blint",
         "binary_sha256": "e11299a749108b00f87303472088b48d8bc102d8b994e71e590375ee70d094d0",
-        "note": "The upstream standalone Linux release binary fails on this host (needs GLIBC 2.38, host has 2.35); the pip package runs."
+        "note": "The upstream standalone Linux release binary fails on this host (needs GLIBC 2.38, host has 2.35); the pip package runs.",
+        "result": "2 of 2 units analysed on the demo image; 1 finding on the baseline, 4 on the weak build"
       },
       "runtime": "python3",
       "behaviour": "reads ELF/PE/Mach-O headers, hardening flags, imports; never executes or unpacks the binaries"
@@ -28,35 +48,11 @@
       "verified_here": {
         "version": "1.25.0",
         "binary_sha256": "5f50312c9f838956eff6c394fdcc6b684c9f4c50718e8086baccbb79871644f3",
-        "note": "Rules come from rules/yara in the repo; the check records a sha256 of the rule files it used."
+        "note": "Rules come from rules/yara in the repo; the check records a sha256 of the rule files it used.",
+        "result": "1 rule file sha256:77c774415ae85d97, 1 match on the secrets-demo release"
       },
       "runtime": "native binary",
       "behaviour": "matches bytes in files written to a temporary directory; a match is an indicator, not proof of malice"
-    },
-    {
-      "id": "malcontent-capabilities",
-      "tool": "malcontent",
-      "required": false,
-      "verified_here": {
-        "version": null,
-        "binary_sha256": null,
-        "note": "BLOCKED. Upstream publishes no Linux release asset and there is no Go toolchain here, so the adapter has never been run against the real binary. The check reports blocked and the policy records untestedAgainstRealBinary."
-      },
-      "runtime": "go (upstream)",
-      "behaviour": "static capability indicators over binaries and scripts"
-    },
-    {
-      "id": "unblob-unpack",
-      "tool": "unblob",
-      "required": true,
-      "verified_here": {
-        "version": "26.6.4",
-        "install": "pip install --user unblob",
-        "binary_sha256": "e7cdc8faa3bb6693e95337a9a783914f2e77833ea1cdc78028321e51bca72461",
-        "note": "Pure-python extractors cover gzip/tar/zip/cpio/ELF; formats whose external tool is missing are reported as skipped with the dependency named."
-      },
-      "runtime": "python3",
-      "behaviour": "recursively unpacks containers found in the image's files into a staging directory; nothing extracted is executed"
     },
     {
       "id": "capa-capabilities",
@@ -66,10 +62,28 @@
         "version": "10.0.0",
         "install": "pip install --user flare-capa",
         "binary_sha256": "2ba4082e9508160f419b2e47162cb2455ff7d9f27f6c2deceec822eed547c418",
-        "note": "Targeted: only binaries blint or malcontent already flagged, worst first, 5 per image, 180s per binary."
+        "note": "Targeted: only binaries blint or malcontent already flagged, worst first, 5 per image, 180s per binary.",
+        "result": "1 of 1 flagged binary analysed, 6 rules matched, ATT&CK T1082/T1033, MBC C0016/C0050/C0047/E1082"
       },
       "runtime": "python3",
-      "behaviour": "disassembles and matches capability rules; reports ATT&CK and MBC ids per finding; never executes the binary"
+      "behaviour": "disassembles and matches capability rules; reports ATT&CK and MBC ids per finding; never executes the binary",
+      "caps": {
+        "binaries_per_image": 5,
+        "per_binary_timeout_s": 180
+      }
+    },
+    {
+      "id": "malcontent-capabilities",
+      "tool": "malcontent",
+      "required": false,
+      "verified_here": {
+        "version": null,
+        "binary_sha256": null,
+        "note": "BLOCKED. Upstream publishes no Linux release asset and there is no Go toolchain here, so the adapter has never been run against the real binary. The check reports blocked and the policy records untestedAgainstRealBinary.",
+        "result": "blocked: no binary release upstream; building needs Go 1.27.3+, cgo and yara_x_capi"
+      },
+      "runtime": "go (upstream)",
+      "behaviour": "static capability indicators over binaries and scripts"
     }
   ],
   "rules": {
@@ -85,7 +99,8 @@
       "source": "mandiant/capa-rules master, fetched 2026-12-23",
       "files": 1059,
       "tree_sha256": "1fedb0f3ee97e3b1",
-      "note": "Pinned inside the pack, not the base repo. Every capa finding records this hash. --capa-rules overrides it."
+      "note": "Pinned inside the pack, not the base repo. Every capa finding records this hash. --capa-rules overrides it.",
+      "pinned_in_pack": true
     }
   },
   "limits": [
