@@ -1,0 +1,94 @@
+name: release-evidence
+
+# Runs Release Black Box on two real public images and publishes the dashboard as an artifact.
+# The image is only exported with `docker save`; nothing is run from it and no registry credential
+# is used. Every scanner is pinned to the version this repository was tested with.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Candidate image (the one being reviewed)
+        default: alpine:3.20
+      baseline:
+        description: Baseline image (the one it is compared against)
+        default: alpine:3.19
+      fail_on_block:
+        description: Fail the job when the gate decision is block
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  SYFT_VERSION: 1.58.0
+  GRYPE_VERSION: 0.124.0
+  CONFTEST_VERSION: 0.71.1
+  GITLEAKS_VERSION: 8.30.1
+
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Build
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: Install the pinned scanners
+        run: |
+          mkdir -p tools/bin
+          curl -sSL "https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_amd64.tar.gz" | tar -xz -C tools/bin syft
+          curl -sSL "https://github.com/anchore/grype/releases/download/v${GRYPE_VERSION}/grype_${GRYPE_VERSION}_linux_amd64.tar.gz" | tar -xz -C tools/bin grype
+          curl -sSL "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" | tar -xz -C tools/bin conftest
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz -C tools/bin gitleaks
+          chmod +x tools/bin/*
+          tools/bin/syft version
+          tools/bin/grype version
+          tools/bin/conftest --version
+          tools/bin/gitleaks version
+
+      - name: Fetch the advisory database once
+        run: tools/bin/grype db update
+        continue-on-error: true
+
+      - name: Run the unit tests
+        run: RBX_TOOLS="$PWD/tools/bin" npm test
+
+      - name: Produce the evidence
+        env:
+          RBX_TOOLS: tools/bin
+          RBX_OUT: reports/ci
+          CANDIDATE: ${{ inputs.candidate || 'alpine:3.20' }}
+          BASELINE: ${{ inputs.baseline || 'alpine:3.19' }}
+          FAIL_ON_BLOCK: ${{ inputs.fail_on_block && '1' || '0' }}
+        run: |
+          bash scripts/ci-run.sh "$CANDIDATE" "$BASELINE"
+
+      - name: Upload the dashboard and the records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-evidence
+          path: |
+            reports/ci/dashboard.html
+            reports/ci/checks.json
+            reports/ci/checks/**
+            reports/ci/records/**
+            reports/ci/vulns/**
+            reports/ci/secrets/**
+            reports/ci/deployments.json
+            reports/ci/baseline.log
+          if-no-files-found: warn
+          retention-days: 30

@@ -1,0 +1,21 @@
+# Dependencies and build output that is regenerated, not authored
+node_modules/
+*.tsbuildinfo
+
+# Local scanner installs and databases (large, machine-specific)
+tools/
+re-pack/rules/capa/**/__pycache__/
+
+# Reports produced by running the tool. The published samples live in samples/.
+reports/demo/
+reports/ci/
+reports/records/
+records/
+reports/screenshots/
+reports/*.log
+*.log
+
+# Local environment
+.env
+.DS_Store
+Thumbs.db

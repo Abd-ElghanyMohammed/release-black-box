@@ -1,0 +1,13 @@
+# Free-tier live demo on Render: a container that serves the generated dashboard, read-only.
+# The reports are built offline and committed under reports/demo, so the service needs no
+# network at run time and no secrets.
+services:
+  - type: web
+    name: release-black-box-demo
+    runtime: docker
+    dockerfilePath: ./Dockerfile.demo
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: PORT
+        value: 8080

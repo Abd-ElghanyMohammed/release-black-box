@@ -1,0 +1,22 @@
+{
+  "name": "release-black-box",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Offline release evidence: package inventory, identity, evidence-linked diffs, SBOM/advisory/credential/provenance checks, release rules, dashboard and a simulated CI flow.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test dist/test/*.test.js",
+    "demo": "node dist/src/cli.js demo --out reports",
+    "pipeline": "node dist/src/cli.js pipeline --out reports/demo --policies policies"
+  },
+  "bin": {
+    "rbx": "dist/src/cli.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8"
+  }
+}

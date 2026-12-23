@@ -1,0 +1,15 @@
+# A read-only demo service: serves the published sample reports as static files.
+# Nothing is built at run time, nothing is scanned at run time, no network calls, no secrets.
+# Works on any host that runs a container and gives it a $PORT (Render, Fly, Railway, Cloud Run).
+FROM node:22-alpine
+
+WORKDIR /app
+COPY dist ./dist
+COPY scripts ./scripts
+COPY samples ./samples
+COPY README.md ./
+
+ENV PORT=8080
+EXPOSE 8080
+USER node
+CMD ["node", "scripts/rbx.mjs", "serve", "--dir", "samples", "--port", "8080"]
