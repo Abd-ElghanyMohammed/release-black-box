@@ -251,6 +251,34 @@ If the tool that produced the finding is not installed, the command says so ("ca
 here: capa is not installed on this machine"), leaves the finding as reported, and exits 5. It
 never reports a pass it did not earn.
 
+## Package integrity
+
+Dependency confusion, typosquatting and a hijacked maintainer all leave the same trace: a package
+that is not the one the registry published. This check reads `package-lock.json` and `node_modules`
+and says which packages it could actually verify.
+
+```bash
+rbx npm-check <project-dir>                 # offline, default: no network at all
+rbx npm-check <project-dir> --registry      # opt-in: compares against the published integrity
+```
+
+Offline it reports: a lockfile entry with no integrity value, a `resolved` URL that is not
+`registry.npmjs.org` (a mirror, a git URL, a file path), an installed version that differs from the
+pinned one, a package installed in `node_modules` that the lockfile never pinned, a package running
+`preinstall`/`install`/`postinstall` (flagged separately and at lower severity, because that is where
+a payload goes), and a name that is one or two edits from a popular package (on the shipped list in
+`data/popular-npm-packages.txt`).
+
+An unpacked `node_modules` cannot produce a tarball hash, so offline the tarball comparison is
+counted as **blocked**, never as verified, and coverage reads `N of N verified` with the blocked and
+not-installed counts beside it.
+
+`--registry` is the only network step in the whole tool and is off unless asked for. It fetches
+`dist.integrity` for each `package@version` and compares it with the lockfile; a difference is
+`NPM_REGISTRY_MISMATCH` at critical, a package the registry has never published is
+`NPM_REGISTRY_UNKNOWN`. The dashboard states which mode ran in the block heading, so a reader can
+tell a network run from an offline one.
+
 The compare view gained three rows for the same reason: `Binary findings (blint)`, `YARA matches`
 and `Capability findings (malcontent)`, so a binary that changed between two releases shows up as
 a binary delta and not only as "files changed".
